@@ -86,19 +86,16 @@ function ensureBkoConfig(){
   if(!dashboardState.bkoConfig||typeof dashboardState.bkoConfig!=='object')dashboardState.bkoConfig={};
   const cfg=dashboardState.bkoConfig;
   if(!Array.isArray(cfg.consultants))cfg.consultants=dashboardConsultants().map(p=>({name:p.name,team:p.team||'',active:true}));
-  if(!cfg.consultants.some(p=>norm(p.name)==='clara')){
-    const clara=dashboardConsultants().find(p=>norm(p.name)==='clara');
-    cfg.consultants.push({name:'Clara',team:clara?.team||'',active:true});
-  }
+  // Não reinserir consultores removidos pelo administrador (inclusive Clara).
+  // A lista padrão é aplicada apenas quando ainda não existe uma lista salva.
   if(!Array.isArray(cfg.responsaveis))cfg.responsaveis=[...DEFAULT_BKO_RESPONSAVEIS];
-  if(!cfg.responsaveis.some(x=>norm(x)==='alexa'))cfg.responsaveis.push('Alexa');
+  // Não reinserir responsáveis removidos pelo administrador (inclusive Alexa).
   if(!cfg.catalogs||typeof cfg.catalogs!=='object')cfg.catalogs={};
   const defaults={produtos:PRODUCT_SEED,subprodutos:SUBPRODUCT_SEED,subitens:SUBITEM_SEED,sistemasVivo:SYSTEM_SEED,statusPedido:STATUS_SEED,statusEntrega:DELIVERY_SEED,tramitacao:MONTH_OPTIONS,previsao:MONTH_OPTIONS,vencimentos:[3,15,17,25]};
   for(const [k,v] of Object.entries(defaults))if(!Array.isArray(cfg.catalogs[k]))cfg.catalogs[k]=[...v];
   // Normaliza nomes antigos sem alterar pedidos já salvos.
   cfg.catalogs.subprodutos=uniq(cfg.catalogs.subprodutos.map(x=>{const n=norm(x);if(n==='alta')return 'ALTA';if(n==='link dedicado')return 'LINK DEDICADO';if(n==='migracao lina/vn'||n==='migracaolina/vn'||n==='migracao lina para vvn')return 'MIGRAÇÃO LINA PARA VVN';return x}));
-  if(!cfg.catalogs.subitens.some(x=>norm(x)==='12gb'))cfg.catalogs.subitens.splice(Math.min(8,cfg.catalogs.subitens.length),0,'12GB');
-  if(!cfg.catalogs.statusPedido.some(x=>norm(x)==='f1 ganha'))cfg.catalogs.statusPedido.push('F1 GANHA');
+  // Subitens e status podem ser removidos pelo painel sem serem recriados.
   return cfg;
 }
 function consultants(){return ensureBkoConfig().consultants.filter(p=>p.active!==false)}
@@ -385,7 +382,7 @@ async function saveClientsFromItems(items){
   }
 }
 async function saveClientFromForm(){const items=collectCommercialItems(false);return saveClientsFromItems(items)}
-async function saveOrder(e,id){e.preventDefault();if(!String(tramitacao.value||'').trim())return toast('Selecione a Tramitação');if(!String(bkoResponsavel.value||'').trim())return toast('Selecione o BKO responsável');let items;try{items=collectCommercialItems(true)}catch(err){return toast(err.message)}const first=items[0]||{},c=first.dados_cliente||{},pd=first.dados_pedido||{},en=first.dados_entrega||{},fn=first.dados_finalizacao||{};const totalValue=items.reduce((a,x)=>a+parseNum(x.valor_contrato),0),totalQty=items.reduce((a,x)=>a+parseNum(x.quantidade),0);const payload={data_venda:dataVenda.value,mes:mes.value||monthName(dataVenda.value)||null,tramitacao:tramitacao.value.trim()||null,cnpj:c.cnpj,razao_social:c.razao_social,endereco_instalacao:c.endereco_instalacao||null,cidade:c.cidade||null,representante:c.representante||null,contato:c.contato||null,email:c.email||null,consultor:consultor.value,equipe:equipe.value,bko_responsavel:bkoResponsavel.value||null,subir_dashboard:items.some(x=>x.subir_dashboard===true),debito_automatico:first.debito_automatico||null,quality:first.quality||null,tipo_cliente:first.tipo_cliente||null,produto_planilha:asArray(first.produto).join(', ')||null,tronco:asArray(first.produto).join(', ')||null,sub_produto:asArray(first.sub_produto).join(', ')||null,sub_item:asArray(first.sub_item).join(', ')||null,delta:first.delta||null,outro:first.outro||null,modalidade:asArray(first.produto).join(', ')||null,produto:null,subproduto:asArray(first.sub_produto).join(', ')||null,dashboard_product:first.dashboard_product||'',vencimento:first.vencimento||null,quantidade:totalQty,valor_unitario:first.valor_unitario,valor_contrato:totalValue,itens_comerciais:items,dados_cnpj:c.dados_cnpj||null,simulacao:pd.simulacao||null,sistema_vivo:pd.sistema_vivo||null,cotacao:pd.cotacao||null,numero_pedido:pd.numero_pedido||null,status_pedido:pd.status_pedido||'ANÁLISE BKO',data_agendamento:en.data_agendamento||null,status_entrega:en.status_entrega||null,data_entrega:en.data_entrega||null,observacoes:en.observacoes||null,previsao_comissao:fn.previsao_comissao||null,data_conclusao:fn.data_conclusao||null,obs_extras:fn.obs_extras||null,updated_at:new Date().toISOString()};const shouldSync=items.some(x=>x.subir_dashboard===true);try{await saveClientsFromItems(items);if(id){const old=orders.find(o=>o.id===id);await api(`/rest/v1/bko_orders?id=eq.${id}`,{method:'PATCH',headers:{Prefer:'return=minimal'},body:JSON.stringify(payload)});if(shouldSync&&!old?.dashboard_synced_at)await syncConcludedOrder(id,payload);else if(shouldSync&&old?.dashboard_synced_at)await syncConcludedEdit(id,old,payload);else if(!shouldSync&&old?.dashboard_synced_at)await unsyncDashboardOrder(id,old)}else{payload.created_by=uid();const created=await api('/rest/v1/bko_orders',{method:'POST',headers:{Prefer:'return=representation'},body:JSON.stringify(payload)});const row=created?.[0];if(shouldSync&&row)await syncConcludedOrder(row.id,payload)}clearDraft();await loadAll();currentView='pedidos';render();toast('Pedido salvo ✓')}catch(err){console.error(err);toast(err.message)}}
+async function saveOrder(e,id){e.preventDefault();if(!String(tramitacao.value||'').trim())return toast('Selecione a Tramitação');if(!String(bkoResponsavel.value||'').trim())return toast('Selecione o BKO responsável');let items;try{items=collectCommercialItems(true)}catch(err){return toast(err.message)}const first=items[0]||{},c=first.dados_cliente||{},pd=first.dados_pedido||{},en=first.dados_entrega||{},fn=first.dados_finalizacao||{};const totalValue=items.reduce((a,x)=>a+parseNum(x.valor_contrato),0),totalQty=items.reduce((a,x)=>a+parseNum(x.quantidade),0);const payload={data_venda:dataVenda.value,mes:mes.value||monthName(dataVenda.value)||null,tramitacao:tramitacao.value.trim()||null,cnpj:c.cnpj,razao_social:c.razao_social,endereco_instalacao:c.endereco_instalacao||null,cidade:c.cidade||null,representante:c.representante||null,contato:c.contato||null,email:c.email||null,consultor:consultor.value,equipe:equipe.value,bko_responsavel:bkoResponsavel.value||null,subir_dashboard:items.some(x=>x.subir_dashboard===true),debito_automatico:first.debito_automatico||null,quality:first.quality||null,tipo_cliente:first.tipo_cliente||null,produto_planilha:asArray(first.produto).join(', ')||null,tronco:asArray(first.produto).join(', ')||null,sub_produto:asArray(first.sub_produto).join(', ')||null,sub_item:asArray(first.sub_item).join(', ')||null,delta:first.delta||null,outro:first.outro||null,modalidade:asArray(first.produto).join(', ')||null,produto:null,subproduto:asArray(first.sub_produto).join(', ')||null,dashboard_product:first.dashboard_product||'',vencimento:first.vencimento||null,quantidade:totalQty,valor_unitario:first.valor_unitario,valor_contrato:totalValue,itens_comerciais:items,dados_cnpj:c.dados_cnpj||null,simulacao:pd.simulacao||null,sistema_vivo:pd.sistema_vivo||null,cotacao:pd.cotacao||null,numero_pedido:pd.numero_pedido||null,status_pedido:pd.status_pedido||'ANÁLISE BKO',data_agendamento:en.data_agendamento||null,status_entrega:en.status_entrega||null,data_entrega:en.data_entrega||null,observacoes:en.observacoes||null,previsao_comissao:fn.previsao_comissao||null,data_conclusao:fn.data_conclusao||null,obs_extras:fn.obs_extras||null,updated_at:new Date().toISOString()};const shouldSync=items.some(x=>x.subir_dashboard===true);try{if(shouldSync)await validateDashboardSync(payload,items);await saveClientsFromItems(items);if(id){const old=orders.find(o=>o.id===id);const changedOrder=await api(`/rest/v1/bko_orders?id=eq.${id}&select=id`,{method:'PATCH',headers:{Prefer:'return=representation'},body:JSON.stringify(payload)});if(!changedOrder?.length)throw new Error('Pedido nao foi alterado no banco');if(shouldSync&&!old?.dashboard_synced_at)await syncConcludedOrder(id,payload);else if(shouldSync&&old?.dashboard_synced_at)await syncConcludedEdit(id,old,payload);else if(!shouldSync&&old?.dashboard_synced_at)await unsyncDashboardOrder(id,old)}else{payload.created_by=uid();const created=await api('/rest/v1/bko_orders',{method:'POST',headers:{Prefer:'return=representation'},body:JSON.stringify(payload)});const row=created?.[0];if(shouldSync&&row)await syncConcludedOrder(row.id,payload)}clearDraft();await loadAll();currentView='pedidos';render();toast('Pedido salvo ✓')}catch(err){console.error(err);toast(err.message)}}
 
 async function editOrder(id){const o=orders.find(x=>x.id===id);if(o)renderForm(o)}
 async function deleteOrder(id){
@@ -398,7 +395,7 @@ async function deleteOrder(id){
     if(o.dashboard_synced_at||o.dashboard_entry_id){
       await unsyncDashboardOrder(id,o);
     }
-    await api(`/rest/v1/bko_orders?id=eq.${id}`,{method:'DELETE',headers:{Prefer:'return=minimal'}});
+    const removedOrder=await api(`/rest/v1/bko_orders?id=eq.${id}&select=id`,{method:'DELETE',headers:{Prefer:'return=representation'}});if(!removedOrder?.length)throw new Error('Pedido nao foi excluido no banco');
     clearDraft();
     await loadAll();
     currentView='pedidos';
@@ -409,34 +406,261 @@ async function deleteOrder(id){
     toast('Não foi possível excluir: '+(err?.message||'erro inesperado'));
   }
 }
-function findPerson(name,state=dashboardState){return (state.people||[]).find(p=>norm(p.name)===norm(name))}
+// v1.18: a mesma regra de versao da tela administrativa do Dashboard.
+function jsonSame(a,b){return JSON.stringify(stableConfigValue(a))===JSON.stringify(stableConfigValue(b))}
+function bkoCopy(value){return JSON.parse(JSON.stringify(value))}
+async function mutateDashboardState(mutator, verify){
+ for(let attempt=0;attempt<12;attempt++){
+  const found=await api('/rest/v1/viva_state?id=eq.1&select=data,updated_at');
+  const previous=found?.[0];
+  if(!previous?.data||!previous?.updated_at)throw new Error('Estado do Dashboard nao encontrado no Supabase');
+  const changed=mutator(bkoCopy(previous.data));
+  if(!changed||typeof changed!=='object')throw new Error('Atualizacao invalida do Dashboard');
+  if(jsonSame(previous.data,changed)){
+   dashboardState=previous.data;
+   if(verify&&!verify(dashboardState))throw new Error('Os dados atuais nao correspondem ao cadastro');
+   return dashboardState;
+  }
+  const stamp=new Date(Math.max(Date.now(),Date.parse(previous.updated_at)+1)).toISOString();
+  const filter=`${SB}/rest/v1/viva_state?id=eq.1&updated_at=eq.${encodeURIComponent(previous.updated_at)}&select=data,updated_at`;
+  const response=await api(filter.slice(SB.length),{method:'PATCH',headers:{Prefer:'return=representation'},body:JSON.stringify({data:changed,updated_at:stamp})});
+  if(!Array.isArray(response)||!response.length)continue; // Outra edicao venceu a corrida.
+  if(!jsonSame(response[0].data,changed))throw new Error('O Supabase retornou dados diferentes dos enviados');
+  const check=await api('/rest/v1/viva_state?id=eq.1&select=data');
+  dashboardState=check?.[0]?.data||null;
+  if(!dashboardState)throw new Error('Falha ao confirmar o banco apos salvar');
+  if(verify&&!verify(dashboardState))continue;
+  return dashboardState;
+ }
+ throw new Error('Alteracao simultanea no Dashboard. Aguarde e tente novamente.');
+}
+// O BKO tem uma lista de consultores independente do Dashboard. Um nome
+// completo no BKO pode corresponder ao nome abreviado exibido na TV Equipe.
+// Aceitar apenas identificacoes unicas: nunca atribuir vendas a outra pessoa
+// apenas por semelhanca ou parte de um sobrenome.
+const DASHBOARD_CONSULTANT_ALIASES={
+  'edgard vargas':'edgar', // Nome completo na filial Leste / nome exibido no Dashboard
+};
+function findPerson(name,state=dashboardState,team=''){
+ const people=Array.isArray(state?.people)?state.people:[];
+ const search=norm(name),teamKey=norm(team);
+ if(!search)return null;
+ const exact=people.filter(p=>norm(p.name)===search);
+ if(exact.length===1)return exact[0];
+ if(exact.length>1){
+  const within=exact.filter(p=>norm(p.team)===teamKey);
+  return within.length===1?within[0]:null;
+ }
+ // Apelido conhecido, somente quando nao houver um nome identico no Dashboard.
+ const alias=DASHBOARD_CONSULTANT_ALIASES[search];
+ if(alias){
+  const candidates=people.filter(p=>norm(p.name)===alias);
+  if(candidates.length===1&&(!teamKey||norm(candidates[0].team)===teamKey))return candidates[0];
+ }
+ const first=search.split(' ')[0];
+ // Nome no Dashboard e somente o primeiro nome: BKO pode conter sobrenome.
+ // Nao aproximar sobrenomes de dois nomes completos: isso poderia creditar
+ // vendas a outro consultor da mesma equipe.
+ if(search.includes(' ')){
+  const singles=people.filter(p=>norm(p.name)===first);
+  if(singles.length===1&&(!teamKey||norm(singles[0].team)===teamKey))return singles[0];
+ }
+ return null;
+}
+function dashboardConsultantMessage(name,team,state=dashboardState){
+ const person=findPerson(name,state,team);
+ return person?(norm(person.name)===norm(name)?'':`Identificado no Dashboard como ${person.name}`):'Sem correspondencia no Dashboard';
+}
+async function validateDashboardSync(payload,items){
+ const latest=await api('/rest/v1/viva_state?id=eq.1&select=data');
+ const state=latest?.[0]?.data;
+ if(!state)throw new Error('Nao foi possivel consultar os consultores do Dashboard. Pedido nao salvo.');
+ const person=findPerson(payload.consultor,state,payload.equipe);
+ if(!person)throw new Error(`Consultor ${payload.consultor} nao identificado no Dashboard. Confira o cadastro e a equipe. Pedido nao salvo.`);
+ const selected=(items||[]).filter(it=>it.subir_dashboard===true);
+ for(const it of selected){
+  const mapped=it.dashboard_product||payload.dashboard_product;
+  if(!mapped)throw new Error('Selecione o indicador do Dashboard antes de enviar o pedido. Pedido nao salvo.');
+  if(!findProduct(mapped,state))throw new Error(`Indicador ${mapped} nao encontrado no Dashboard. Pedido nao salvo.`);
+  if(it.dashboard_product_2&&!findProduct(it.dashboard_product_2,state))throw new Error(`Indicador ${it.dashboard_product_2} nao encontrado no Dashboard. Pedido nao salvo.`);
+ }
+ dashboardState=state;
+ return person;
+}
 function findProduct(name,state=dashboardState){return (state.products||[]).find(p=>norm(p.name)===norm(name))}
+function isDeviceProductName(name){return /(aparelh|celular|smartphone|iphone)/.test(norm(name));}
 function dashboardValueForProduct(it,productName){return norm(productName).includes('delta renov')?parseNum(it.delta):dashboardRevenueForItem(it)}
-function applyProduction(state,h,sign=1){const person=findPerson(h.personName,state),product=findProduct(h.productName,state);if(!person)throw new Error(`Consultor ${h.personName} não encontrado no Dashboard`);if(!product)throw new Error(`Produto ${h.productName} não encontrado no Dashboard`);const productOnly=h.productOnly===true;const countForConsultant=!productOnly&&(product.countForConsultant===true||(product.countForConsultant!==false&&!norm(product.name).includes('aparelho')));if(countForConsultant)person.realized=Number(person.realized||0)+sign*Number(h.revenue||0);product.realized=Number(product.realized||0)+sign*(product.money?Number(h.revenue||0):Number(h.qty||0));if(!productOnly)state.company.realized=Number(state.company.realized||0)+sign*Number(h.revenue||0);const team=(state.teams||[]).find(t=>norm(t.name)===norm(h.teamName||person.team));if(team&&countForConsultant)team.realized=Number(team.realized||0)+sign*Number(h.revenue||0)}
-async function pushDashboardState(state){await api('/rest/v1/viva_state',{method:'POST',headers:{Prefer:'resolution=merge-duplicates,return=minimal'},body:JSON.stringify({id:1,data:state,updated_at:new Date().toISOString()})});dashboardState=state}
-function dashboardEntriesForItem(id,p,it,i){const entries=[];const primary=it.dashboard_product||p.dashboard_product;if(primary)entries.push({id:`bko-${id}-${i+1}-1`,bkoOrderId:id,bkoItemIndex:i,source:'BKO',createdAt:new Date().toISOString(),personName:p.consultor,teamName:p.equipe,productName:primary,revenue:dashboardValueForProduct(it,primary),qty:parseNum(it.quantidade)});const secondary=it.dashboard_product_2;if(secondary)entries.push({id:`bko-${id}-${i+1}-2`,bkoOrderId:id,bkoItemIndex:i,source:'BKO',createdAt:new Date().toISOString(),personName:p.consultor,teamName:p.equipe,productName:secondary,revenue:dashboardValueForProduct(it,secondary),qty:parseNum(it.quantidade),productOnly:true});return entries}
-async function syncConcludedOrder(id,p){await loadDashboard();const state=JSON.parse(JSON.stringify(dashboardState));state.productionHistory=state.productionHistory||[];if(state.productionHistory.some(h=>h.bkoOrderId===id))return;const items=(Array.isArray(p.itens_comerciais)&&p.itens_comerciais.length?p.itens_comerciais:commercialItemsFromOrder(p)).filter(it=>it.subir_dashboard===true);const ids=[];items.forEach((it,i)=>{dashboardEntriesForItem(id,p,it,i).forEach(h=>{applyProduction(state,h,1);state.productionHistory.unshift(h);ids.push(h.id)})});await pushDashboardState(state);await api(`/rest/v1/bko_orders?id=eq.${id}`,{method:'PATCH',headers:{Prefer:'return=minimal'},body:JSON.stringify({dashboard_synced_at:new Date().toISOString(),dashboard_entry_id:ids.join(',')})});toast('Pedido enviado ao Dashboard ✓')}
-async function syncConcludedEdit(id,old,p){await loadDashboard();const state=JSON.parse(JSON.stringify(dashboardState));state.productionHistory=state.productionHistory||[];const oldIds=String(old.dashboard_entry_id||'').split(',').filter(Boolean);const previous=state.productionHistory.filter(x=>x.bkoOrderId===id||oldIds.includes(x.id));for(const h of previous)applyProduction(state,h,-1);state.productionHistory=state.productionHistory.filter(x=>!previous.includes(x));const items=(Array.isArray(p.itens_comerciais)&&p.itens_comerciais.length?p.itens_comerciais:commercialItemsFromOrder(p)).filter(it=>it.subir_dashboard===true);const ids=[];items.forEach((it,i)=>{dashboardEntriesForItem(id,p,it,i).forEach(h=>{applyProduction(state,h,1);state.productionHistory.unshift(h);ids.push(h.id)})});await pushDashboardState(state);await api(`/rest/v1/bko_orders?id=eq.${id}`,{method:'PATCH',headers:{Prefer:'return=minimal'},body:JSON.stringify({dashboard_synced_at:new Date().toISOString(),dashboard_entry_id:ids.join(',')})});toast('Dashboard atualizado ✓')}
-async function unsyncDashboardOrder(id,old){await loadDashboard();const state=JSON.parse(JSON.stringify(dashboardState));state.productionHistory=state.productionHistory||[];const oldIds=String(old.dashboard_entry_id||'').split(',').filter(Boolean);const previous=state.productionHistory.filter(x=>x.bkoOrderId===id||oldIds.includes(x.id));for(const h of previous)applyProduction(state,h,-1);state.productionHistory=state.productionHistory.filter(x=>!previous.includes(x));await pushDashboardState(state);await api(`/rest/v1/bko_orders?id=eq.${id}`,{method:'PATCH',headers:{Prefer:'return=minimal'},body:JSON.stringify({dashboard_synced_at:null,dashboard_entry_id:null})});toast('Pedido retirado do Dashboard ✓') }
+function applyProduction(state,h,sign=1){const person=findPerson(h.personName,state,h.teamName),product=findProduct(h.productName,state);if(!person)throw new Error(`Consultor ${h.personName} não encontrado no Dashboard`);if(!product)throw new Error(`Produto ${h.productName} não encontrado no Dashboard`);const productOnly=h.productOnly===true;const countForConsultant=!productOnly&&!isDeviceProductName(product.name)&&product.countForConsultant!==false;if(countForConsultant)person.realized=Number(person.realized||0)+sign*Number(h.revenue||0);product.realized=Number(product.realized||0)+sign*(product.money?Number(h.revenue||0):Number(h.qty||0));state.company.realized=Math.round((state.people||[]).reduce((sum,p)=>sum+Number(p.realized||0),0)*100)/100;const team=(state.teams||[]).find(t=>norm(t.name)===norm(h.teamName||person.team));if(team&&countForConsultant)team.realized=Number(team.realized||0)+sign*Number(h.revenue||0)}
+function dashboardEntriesForItem(id,p,it,i,state=dashboardState){
+ const person=findPerson(p.consultor,state,p.equipe);
+ if(!person)throw new Error(`Consultor ${p.consultor} nao identificado no Dashboard. Verifique o nome cadastrado no painel.`);
+ const entries=[],personName=person.name,teamName=person.team||p.equipe;
+ const primary=it.dashboard_product||p.dashboard_product;
+ if(primary)entries.push({id:`bko-${id}-${i+1}-1`,bkoOrderId:id,bkoItemIndex:i,source:'BKO',createdAt:new Date().toISOString(),personName,teamName,productName:primary,revenue:dashboardValueForProduct(it,primary),qty:parseNum(it.quantidade)});
+ const secondary=it.dashboard_product_2;
+ if(secondary)entries.push({id:`bko-${id}-${i+1}-2`,bkoOrderId:id,bkoItemIndex:i,source:'BKO',createdAt:new Date().toISOString(),personName,teamName,productName:secondary,revenue:dashboardValueForProduct(it,secondary),qty:parseNum(it.quantidade),productOnly:true});
+ return entries;
+}
+async function syncConcludedOrder(id,p){
+ const items=(Array.isArray(p.itens_comerciais)&&p.itens_comerciais.length?p.itens_comerciais:commercialItemsFromOrder(p)).filter(it=>it.subir_dashboard===true);
+ let ids=[];
+ await mutateDashboardState(state=>{
+  state.productionHistory=state.productionHistory||[];
+  if(state.productionHistory.some(h=>h.bkoOrderId===id)){
+   ids=state.productionHistory.filter(h=>h.bkoOrderId===id).map(h=>h.id);return state;
+  }
+  ids=[];
+  items.forEach((it,i)=>dashboardEntriesForItem(id,p,it,i,state).forEach(h=>{applyProduction(state,h,1);state.productionHistory.unshift(h);ids.push(h.id)}));
+  return state;
+ },s=>ids.every(hid=>(s.productionHistory||[]).some(h=>h.id===hid)));
+ const result=await api(`/rest/v1/bko_orders?id=eq.${id}&select=id`,{method:'PATCH',headers:{Prefer:'return=representation'},body:JSON.stringify({dashboard_synced_at:new Date().toISOString(),dashboard_entry_id:ids.join(',')})});
+ if(!result?.length)throw new Error('Pedido nao encontrado ao marcar a sincronizacao');
+ toast('Pedido enviado ao Dashboard ✓');
+}
+async function syncConcludedEdit(id,old,p){
+ const items=(Array.isArray(p.itens_comerciais)&&p.itens_comerciais.length?p.itens_comerciais:commercialItemsFromOrder(p)).filter(it=>it.subir_dashboard===true);
+ const oldIds=String(old.dashboard_entry_id||'').split(',').filter(Boolean);
+ let ids=[];
+ await mutateDashboardState(state=>{
+  state.productionHistory=state.productionHistory||[];
+  const previous=state.productionHistory.filter(h=>h.bkoOrderId===id||oldIds.includes(h.id));
+  for(const h of previous)applyProduction(state,h,-1);
+  state.productionHistory=state.productionHistory.filter(h=>!previous.includes(h));
+  ids=[];
+  items.forEach((it,i)=>dashboardEntriesForItem(id,p,it,i,state).forEach(h=>{applyProduction(state,h,1);state.productionHistory.unshift(h);ids.push(h.id)}));
+  return state;
+ },s=>ids.every(hid=>(s.productionHistory||[]).some(h=>h.id===hid)));
+ const result=await api(`/rest/v1/bko_orders?id=eq.${id}&select=id`,{method:'PATCH',headers:{Prefer:'return=representation'},body:JSON.stringify({dashboard_synced_at:new Date().toISOString(),dashboard_entry_id:ids.join(',')})});
+ if(!result?.length)throw new Error('Pedido nao encontrado ao finalizar edicao');
+ toast('Dashboard atualizado ✓');
+}
+async function unsyncDashboardOrder(id,old){
+ const oldIds=String(old.dashboard_entry_id||'').split(',').filter(Boolean);
+ await mutateDashboardState(state=>{
+  state.productionHistory=state.productionHistory||[];
+  const previous=state.productionHistory.filter(h=>h.bkoOrderId===id||oldIds.includes(h.id));
+  for(const h of previous)applyProduction(state,h,-1);
+  state.productionHistory=state.productionHistory.filter(h=>!previous.includes(h));
+  return state;
+ },s=>!(s.productionHistory||[]).some(h=>h.bkoOrderId===id||oldIds.includes(h.id)));
+ const result=await api(`/rest/v1/bko_orders?id=eq.${id}&select=id`,{method:'PATCH',headers:{Prefer:'return=representation'},body:JSON.stringify({dashboard_synced_at:null,dashboard_entry_id:null})});
+ if(!result?.length)throw new Error('Pedido nao encontrado ao remover sincronizacao');
+ toast('Pedido retirado do Dashboard ✓');
+}
 function renderClients(){app.innerHTML=shell(`<div class="card section-card"><div class="section-title"><div><h2>Base de clientes</h2><p>É daqui que o CNPJ reaproveita automaticamente os dados do cliente.</p></div><button class="btn primary" onclick="newClient()">+ Cliente</button></div><div class="table-wrap"><table class="table"><thead><tr><th>CNPJ</th><th>Razão Social</th><th></th></tr></thead><tbody>${clients.length?clients.map(c=>`<tr><td>${esc(c.cnpj)}</td><td>${esc(c.razao_social)}</td><td><button class="btn" onclick="newClient('${c.id}')">Editar</button></td></tr>`).join(''):'<tr><td colspan="3"><div class="empty">A base vai sendo criada conforme os pedidos forem cadastrados.</div></td></tr>'}</tbody></table></div></div>`)}
 function newClient(id=''){const c=clients.find(x=>x.id===id)||{};document.body.insertAdjacentHTML('beforeend',`<div class="modal-bg" id="clientModal"><div class="modal"><div class="modal-head"><h2>${id?'Editar':'Novo'} cliente</h2><button class="close" onclick="clientModal.remove()">×</button></div><div class="form-grid"><div class="field"><label>CNPJ</label><input id="mcCnpj" value="${esc(c.cnpj||'')}"></div><div class="field span2"><label>Razão Social</label><input id="mcRazao" value="${esc(c.razao_social||'')}"></div></div><div class="actions"><button class="btn" onclick="clientModal.remove()">Cancelar</button><button class="btn primary" onclick="saveClientModal('${id}')">Salvar</button></div></div></div>`)}
-async function saveClientModal(id){const p={cnpj:cleanCnpj(mcCnpj.value),razao_social:mcRazao.value.trim(),updated_at:new Date().toISOString()};if(p.cnpj.length!==14||!p.razao_social)return toast('Informe CNPJ e Razão Social');if(id){await api(`/rest/v1/bko_clients?id=eq.${id}`,{method:'PATCH',headers:{Prefer:'return=minimal'},body:JSON.stringify(p)})}else{p.created_by=uid();await api('/rest/v1/bko_clients',{method:'POST',headers:{Prefer:'return=minimal'},body:JSON.stringify(p)})}clientModal.remove();await loadClients();renderClients();toast('Cliente salvo ✓')}
+async function saveClientModal(id){const p={cnpj:cleanCnpj(mcCnpj.value),razao_social:mcRazao.value.trim(),updated_at:new Date().toISOString()};if(p.cnpj.length!==14||!p.razao_social)return toast('Informe CNPJ e Razão Social');if(id){const savedClient=await api(`/rest/v1/bko_clients?id=eq.${id}&select=id`,{method:'PATCH',headers:{Prefer:'return=representation'},body:JSON.stringify(p)});if(!savedClient?.length)throw new Error('Cliente nao foi atualizado no banco')}else{p.created_by=uid();const addedClient=await api('/rest/v1/bko_clients',{method:'POST',headers:{Prefer:'return=representation'},body:JSON.stringify(p)});if(!addedClient?.length)throw new Error('Cliente nao foi criado no banco')}clientModal.remove();await loadClients();renderClients();toast('Cliente salvo ✓')}
 
-function cadastroRowConsultor(p,i){return `<div class="list-row"><div><b>${esc(p.name)}</b><br><small>${esc(p.team||'Sem equipe')}</small></div><button class="btn danger" onclick="removeBkoConsultant(${i})">Remover</button></div>`}
+function cadastroRowConsultor(p,i){const status=dashboardConsultantMessage(p.name,p.team);return `<div class="list-row"><div><b>${esc(p.name)}</b><br><small>${esc(p.team||'Sem equipe')}</small>${status?`<br><small style="color:${status.startsWith('Sem')?'var(--danger, #9b3a3a)':'var(--muted)'}">${esc(status)}</small>`:''}</div><button class="btn danger" onclick="removeBkoConsultant(${i})">Remover</button></div>`}
 function catalogCard(key,title,desc){const cfg=ensureBkoConfig(),vals=cfg.catalogs?.[key]||[];return `<div class="card list-card"><div class="section-title"><div><h2>${esc(title)}</h2><p>${esc(desc)}</p></div><button class="btn primary" onclick="addCatalogItem('${key}','${esc(title)}')">+ Adicionar</button></div>${vals.length?vals.map((v,i)=>`<div class="list-row catalog-row"><div><b>${esc(v)}</b></div><button class="btn danger" onclick="removeCatalogItem('${key}',${i})">Remover</button></div>`).join(''):'<div class="empty">Nenhuma opção cadastrada.</div>'}</div>`}
 function renderCadastros(){const cfg=ensureBkoConfig();app.innerHTML=shell(`<div class="notice"><b>Você tem o controle:</b> as listas abaixo alimentam diretamente o formulário de Novo Pedido. Adicione ou remova opções sem precisar atualizar o código. Remover uma opção não altera os pedidos antigos.</div><div class="settings-grid"><div class="card list-card"><div class="section-title"><div><h2>Consultores do BKO</h2><p>Lista usada em Consultor da filial.</p></div><button class="btn primary" onclick="addBkoConsultant()">+ Consultor</button></div>${cfg.consultants.length?cfg.consultants.map(cadastroRowConsultor).join(''):'<div class="empty">Nenhum consultor cadastrado.</div>'}</div><div class="card list-card"><div class="section-title"><div><h2>BKO responsável</h2><p>Adicione ou remova responsáveis sem alterar o código.</p></div><button class="btn primary" onclick="addBkoResponsavel()">+ Responsável</button></div>${cfg.responsaveis.length?cfg.responsaveis.map((n,i)=>`<div class="list-row catalog-row"><div><b>${esc(n)}</b></div><button class="btn danger" onclick="removeBkoResponsavel(${i})">Remover</button></div>`).join(''):'<div class="empty">Nenhum responsável cadastrado.</div>'}</div>${catalogCard('produtos','Produtos','Opções do campo Produto')}${catalogCard('subprodutos','Subprodutos','Opções do campo Sub Produto')}${catalogCard('subitens','Subitens / Gigas','Ex.: 12GB, 15GB, 100GB, MDM')}${catalogCard('sistemasVivo','Sistemas Vivo','Opções do campo Sistema Vivo')}${catalogCard('statusPedido','Status do pedido','Inclui F1 GANHA e outros status operacionais')}${catalogCard('statusEntrega','Status de entrega','Opções de Entrega / andamento')}${catalogCard('tramitacao','Tramitação','Lista suspensa usada em Dados da venda')}${catalogCard('previsao','Previsão','Lista suspensa de previsão de comissão')}${catalogCard('vencimentos','Vencimentos','Dias disponíveis no campo Vencimento')}</div>`)}
-async function saveBkoConfig(){const state=JSON.parse(JSON.stringify(dashboardState||{}));state.bkoConfig=ensureBkoConfig();await pushDashboardState(state)}
-async function addBkoConsultant(){const name=prompt('Nome do consultor:','');if(name===null)return;const clean=name.trim();if(!clean)return toast('Digite o nome do consultor');const cfg=ensureBkoConfig();if(cfg.consultants.some(x=>norm(x.name)===norm(clean)))return toast('Esse consultor já existe');const dash=dashboardConsultants().find(x=>norm(x.name)===norm(clean));const team=dash?.team||prompt('Equipe do consultor:','')||'';cfg.consultants.push({name:clean,team,active:true});await saveBkoConfig();renderCadastros();toast('Consultor adicionado ✓')}
-async function removeBkoConsultant(i){const cfg=ensureBkoConfig(),p=cfg.consultants[i];if(!p)return;if(!confirm(`Remover ${p.name} da lista do BKO? Os pedidos já lançados não serão alterados.`))return;cfg.consultants.splice(i,1);await saveBkoConfig();renderCadastros();toast('Consultor removido da lista ✓')}
-async function addBkoResponsavel(){const name=prompt('Nome do responsável BKO:','');if(name===null)return;const clean=name.trim();if(!clean)return toast('Digite o nome');const cfg=ensureBkoConfig();if(cfg.responsaveis.some(x=>norm(x)===norm(clean)))return toast('Esse responsável já existe');cfg.responsaveis.push(clean);await saveBkoConfig();renderCadastros();toast('Responsável adicionado ✓')}
-async function removeBkoResponsavel(i){const cfg=ensureBkoConfig(),n=cfg.responsaveis[i];if(!n)return;if(!confirm(`Remover ${n} da lista de responsáveis? Os pedidos já lançados não serão alterados.`))return;cfg.responsaveis.splice(i,1);await saveBkoConfig();renderCadastros();toast('Responsável removido ✓')}
-async function addCatalogItem(key,title){const raw=prompt(`Adicionar em ${title}:`,'');if(raw===null)return;let clean=String(raw).trim();if(!clean)return toast('Digite uma opção');if(key==='vencimentos'){const n=Number(clean);if(!Number.isInteger(n)||n<1||n>31)return toast('Informe um dia entre 1 e 31');clean=n}else if(key==='subprodutos'){const n=norm(clean);if(n==='alta')clean='ALTA';if(n==='link dedicado')clean='LINK DEDICADO';if(n==='migracao lina/vn'||n==='migracaolina/vn'||n==='migracao lina para vvn')clean='MIGRAÇÃO LINA PARA VVN'}const cfg=ensureBkoConfig(),arr=cfg.catalogs[key]||[];if(arr.some(x=>norm(x)===norm(clean)))return toast('Essa opção já existe');arr.push(clean);cfg.catalogs[key]=arr;await saveBkoConfig();renderCadastros();toast('Opção adicionada ✓')}
-async function removeCatalogItem(key,i){const cfg=ensureBkoConfig(),arr=cfg.catalogs[key]||[],v=arr[i];if(v===undefined)return;if(!confirm(`Remover "${v}" desta lista? Pedidos antigos não serão alterados.`))return;arr.splice(i,1);cfg.catalogs[key]=arr;await saveBkoConfig();renderCadastros();toast('Opção removida ✓')}
+// Salva a configuração em separado para que a tela só confirme após a
+// leitura de volta do Supabase. Usa a versão mais recente do Dashboard para
+// preservar as demais partes do estado (metas, ranking e histórico de vendas).
+let bkoConfigSaving=false;
+function cloneBkoConfig(){return JSON.parse(JSON.stringify(ensureBkoConfig()))}
+function stableConfigValue(value){
+  if(Array.isArray(value))return value.map(stableConfigValue);
+  if(value&&typeof value==='object')return Object.fromEntries(Object.keys(value).sort().map(k=>[k,stableConfigValue(value[k])]));
+  return value;
+}
+async function saveBkoConfig(nextConfig){
+ const edited=bkoCopy(nextConfig),original=cloneBkoConfig();
+ // Atualiza somente a lista alterada, sem restaurar outras listas ou producao.
+ const changes=[];
+ for(const group of ['consultants','responsaveis']){
+  if(!jsonSame(original[group],edited[group]))changes.push({group,value:bkoCopy(edited[group])});
+ }
+ for(const key of new Set([...Object.keys(original.catalogs||{}),...Object.keys(edited.catalogs||{})])){
+  if(!jsonSame(original.catalogs?.[key],edited.catalogs?.[key]))changes.push({group:'catalogs',key,value:bkoCopy(edited.catalogs[key]||[])});
+ }
+ if(!changes.length)return;
+ await mutateDashboardState(state=>{
+  const config=state.bkoConfig&&typeof state.bkoConfig==='object'?state.bkoConfig:{};
+  if(!config.catalogs||typeof config.catalogs!=='object')config.catalogs={};
+  changes.forEach(change=>{
+   if(change.group==='catalogs')config.catalogs[change.key]=change.value;
+   else config[change.group]=change.value;
+  });
+  state.bkoConfig=config;
+  return state;
+ },state=>changes.every(change=>jsonSame(change.group==='catalogs'?state?.bkoConfig?.catalogs?.[change.key]:state?.bkoConfig?.[change.group],change.value)));
+}
+async function commitBkoConfig(nextConfig,successMessage){
+  if(bkoConfigSaving)return toast('Aguarde: há uma alteração sendo salva');
+  bkoConfigSaving=true;
+  try{
+    await saveBkoConfig(nextConfig);
+    renderCadastros();
+    toast(successMessage);
+  }catch(err){
+    console.error('Falha ao salvar cadastros BKO:',err);
+    try{await loadDashboard()}catch(e){console.error('Falha ao recarregar BKO:',e)}
+    renderCadastros();
+    toast('Não foi possível salvar no Supabase. Tente novamente.');
+  }finally{bkoConfigSaving=false}
+}
+async function addBkoConsultant(){
+  if(bkoConfigSaving)return toast('Aguarde o salvamento atual');
+  const name=prompt('Nome do consultor:','');if(name===null)return;
+  const clean=name.trim();if(!clean)return toast('Digite o nome do consultor');
+  const cfg=cloneBkoConfig();
+  if(cfg.consultants.some(x=>norm(x.name)===norm(clean)))return toast('Esse consultor já existe');
+  const dash=dashboardConsultants().find(x=>norm(x.name)===norm(clean));
+  const team=dash?.team||prompt('Equipe do consultor:','')||'';
+  cfg.consultants.push({name:clean,team,active:true});
+  await commitBkoConfig(cfg,'Consultor adicionado ✓');
+}
+async function removeBkoConsultant(i){
+  if(bkoConfigSaving)return toast('Aguarde o salvamento atual');
+  const cfg=cloneBkoConfig(),p=cfg.consultants[i];if(!p)return;
+  if(!confirm(`Remover ${p.name} da lista do BKO? Os pedidos já lançados não serão alterados.`))return;
+  cfg.consultants.splice(i,1);
+  await commitBkoConfig(cfg,'Consultor removido da lista ✓');
+}
+async function addBkoResponsavel(){
+  if(bkoConfigSaving)return toast('Aguarde o salvamento atual');
+  const name=prompt('Nome do responsável BKO:','');if(name===null)return;
+  const clean=name.trim();if(!clean)return toast('Digite o nome');
+  const cfg=cloneBkoConfig();
+  if(cfg.responsaveis.some(x=>norm(x)===norm(clean)))return toast('Esse responsável já existe');
+  cfg.responsaveis.push(clean);
+  await commitBkoConfig(cfg,'Responsável adicionado ✓');
+}
+async function removeBkoResponsavel(i){
+  if(bkoConfigSaving)return toast('Aguarde o salvamento atual');
+  const cfg=cloneBkoConfig(),n=cfg.responsaveis[i];if(!n)return;
+  if(!confirm(`Remover ${n} da lista de responsáveis? Os pedidos já lançados não serão alterados.`))return;
+  cfg.responsaveis.splice(i,1);
+  await commitBkoConfig(cfg,'Responsável removido ✓');
+}
+async function addCatalogItem(key,title){
+  if(bkoConfigSaving)return toast('Aguarde o salvamento atual');
+  const raw=prompt(`Adicionar em ${title}:`,'');if(raw===null)return;
+  let clean=String(raw).trim();if(!clean)return toast('Digite uma opção');
+  if(key==='vencimentos'){
+    const n=Number(clean);if(!Number.isInteger(n)||n<1||n>31)return toast('Informe um dia entre 1 e 31');clean=n;
+  }else if(key==='subprodutos'){
+    const n=norm(clean);if(n==='alta')clean='ALTA';if(n==='link dedicado')clean='LINK DEDICADO';
+    if(n==='migracao lina/vn'||n==='migracaolina/vn'||n==='migracao lina para vvn')clean='MIGRAÇÃO LINA PARA VVN';
+  }
+  const cfg=cloneBkoConfig(),arr=cfg.catalogs[key]||[];
+  if(arr.some(x=>norm(x)===norm(clean)))return toast('Essa opção já existe');
+  arr.push(clean);cfg.catalogs[key]=arr;
+  await commitBkoConfig(cfg,'Opção adicionada ✓');
+}
+async function removeCatalogItem(key,i){
+  if(bkoConfigSaving)return toast('Aguarde o salvamento atual');
+  const cfg=cloneBkoConfig(),arr=cfg.catalogs[key]||[],v=arr[i];if(v===undefined)return;
+  if(!confirm(`Remover "${v}" desta lista? Pedidos antigos não serão alterados.`))return;
+  arr.splice(i,1);cfg.catalogs[key]=arr;
+  await commitBkoConfig(cfg,'Opção removida ✓');
+}
 
 function renderRules(){app.innerHTML=shell(`<div class="notice">Cadastre aqui regras fixas. Exemplo: se a modalidade tiver um vencimento padrão, o sistema preencherá automaticamente no pedido. Não cadastramos valores fictícios.</div><div class="settings-grid"><div class="card list-card"><div class="section-title"><div><h2>Regras de vencimento</h2><p>Modalidade → dia padrão.</p></div><button class="btn primary" onclick="addRule()">+ Regra</button></div>${rules.length?rules.map(r=>`<div class="list-row"><div><b>${esc(r.modalidade)}</b><br><small>${r.active===false?'Inativa':'Ativa'}</small></div><div>Dia <b>${esc(r.vencimento||'-')}</b></div><button class="btn danger" onclick="deleteRule('${r.id}')">Excluir</button></div>`).join(''):'<div class="empty">Nenhuma regra cadastrada ainda.</div>'}</div><div class="card list-card"><div class="section-title"><div><h2>Integração com Dashboard</h2><p>Produtos do Dashboard continuam sendo lidos do Dashboard. As listas do formulário BKO podem ser administradas em Cadastros.</p></div></div><p><b>${consultants().length}</b> consultores ativos encontrados.</p><p><b>${products().length}</b> produtos/torres encontrados.</p><p style="color:var(--muted);line-height:1.6">Use Cadastros para controlar a lista exibida no lançamento de pedidos. Isso não altera pedidos já salvos.</p></div></div>`)}
 function addRule(){document.body.insertAdjacentHTML('beforeend',`<div class="modal-bg" id="ruleModal"><div class="modal"><div class="modal-head"><h2>Nova regra</h2><button class="close" onclick="ruleModal.remove()">×</button></div><div class="form-grid"><div class="field span2"><label>Modalidade</label><select id="mrModalidade">${formOptions(['MÓVEL','BANDA LARGA','AVANÇADO','APARELHO','OUTRO'])}</select></div><div class="field"><label>Vencimento padrão</label><input id="mrVenc" type="number" min="1" max="31"></div></div><div class="actions"><button class="btn" onclick="ruleModal.remove()">Cancelar</button><button class="btn primary" onclick="saveRule()">Salvar</button></div></div></div>`)}
-async function saveRule(){const p={modalidade:mrModalidade.value,vencimento:Number(mrVenc.value),active:true,updated_at:new Date().toISOString()};if(!p.vencimento)return toast('Informe o vencimento');await api('/rest/v1/bko_rules',{method:'POST',headers:{Prefer:'return=minimal'},body:JSON.stringify(p)});ruleModal.remove();await loadRules();renderRules();toast('Regra salva ✓')}
-async function deleteRule(id){if(!confirm('Excluir esta regra?'))return;await api(`/rest/v1/bko_rules?id=eq.${id}`,{method:'DELETE',headers:{Prefer:'return=minimal'}});await loadRules();renderRules()}
+async function saveRule(){const p={modalidade:mrModalidade.value,vencimento:Number(mrVenc.value),active:true,updated_at:new Date().toISOString()};if(!p.vencimento)return toast('Informe o vencimento');const savedRule=await api('/rest/v1/bko_rules',{method:'POST',headers:{Prefer:'return=representation'},body:JSON.stringify(p)});if(!savedRule?.length)throw new Error('Regra nao salva no banco');ruleModal.remove();await loadRules();renderRules();toast('Regra salva ✓')}
+async function deleteRule(id){if(!confirm('Excluir esta regra?'))return;const deletedRule=await api(`/rest/v1/bko_rules?id=eq.${id}&select=id`,{method:'DELETE',headers:{Prefer:'return=representation'}});if(!deletedRule?.length)throw new Error('Regra nao excluida no banco');await loadRules();renderRules()}
 function isoDate(v){return v?new Date(v+'T12:00:00').toLocaleDateString('pt-BR'):'-'}
 function reportFiltered(){const de=document.getElementById('rDe')?.value||'';const ate=document.getElementById('rAte')?.value||'';const cons=document.getElementById('rConsultor')?.value||'';const equipe=document.getElementById('rEquipe')?.value||'';const status=document.getElementById('rStatus')?.value||'';const prod=document.getElementById('rProduto')?.value||'';const entrega=document.getElementById('rEntrega')?.value||'';return orders.filter(o=>(reportTab!=='install'||isAwaitingInstallation(o))&&(!de||o.data_venda>=de)&&(!ate||o.data_venda<=ate)&&(!cons||norm(o.consultor)===norm(cons))&&(!equipe||norm(o.equipe)===norm(equipe))&&(!status||norm(o.status_pedido)===norm(status))&&(!entrega||(norm(entrega)==='aguardando instalacao'?isAwaitingInstallation(o):norm(o.status_entrega)===norm(entrega)))&&(!prod||norm(o.dashboard_product||o.produto)===norm(prod)))}
 function setReportTab(tab){reportTab=tab;renderReports()}
@@ -444,7 +668,7 @@ function uniqueSorted(vals){return [...new Set(vals.filter(Boolean))].sort((a,b)
 function reportRows(list){if(!list.length)return '<tr><td colspan="11"><div class="empty">Nenhum pedido encontrado com esses filtros.</div></td></tr>';return list.map(o=>`<tr><td>${isoDate(o.data_venda)}</td><td>${esc(o.razao_social)}</td><td>${esc(o.cnpj)}</td><td>${esc(o.consultor)}</td><td>${esc(o.equipe||'-')}</td><td>${esc(o.modalidade||'-')}</td><td>${esc(o.dashboard_product||o.produto||'-')}</td><td>${Number(o.quantidade||0).toLocaleString('pt-BR')}</td><td>${money(o.valor_contrato)}</td><td><span class="badge ${statusClass(o.status_pedido)}">${esc(o.status_pedido)}</span></td><td>${esc(o.numero_pedido||'-')}</td></tr>`).join('')}
 function groupSummary(list,key){const m={};for(const o of list){const k=(key(o)||'Não informado');if(!m[k])m[k]={name:k,pedidos:0,valor:0,quantidade:0,aprovados:0};m[k].pedidos++;m[k].valor+=Number(o.valor_contrato||0);m[k].quantidade+=Number(o.quantidade||0);if(norm(o.status_pedido)==='aprovado')m[k].aprovados++;}return Object.values(m).sort((a,b)=>b.valor-a.valor)}
 function aparelhoValueForOrder(o){return commercialItemsFromOrder(o).reduce((sum,it)=>{const names=[...asArray(it.produto),it.dashboard_product,o.dashboard_product,o.produto_planilha].filter(Boolean).map(norm);return names.some(n=>n.includes('aparelho'))?sum+parseNum(it.valor_contrato):sum},0)}
-function sellerFinancialSummary(list){return groupSummary(list,o=>o.consultor).map(x=>({...x,aparelhos:list.filter(o=>norm(o.consultor)===norm(x.name)).reduce((s,o)=>s+aparelhoValueForOrder(o),0)}))}
+function sellerFinancialSummary(list){return groupSummary(list,o=>o.consultor).map(x=>{const aparelhos=list.filter(o=>norm(o.consultor)===norm(x.name)).reduce((sum,o)=>sum+aparelhoValueForOrder(o),0);return {...x,aparelhos,valor:Math.round((x.valor-aparelhos)*100)/100}})}
 function renderReports(){const cons=uniqueSorted(orders.map(o=>o.consultor));const equipes=uniqueSorted(orders.map(o=>o.equipe));const prods=uniqueSorted(orders.map(o=>o.dashboard_product||o.produto));const installCount=orders.filter(isAwaitingInstallation).length;app.innerHTML=shell(`<div class="report-tabs"><button class="${reportTab==='all'?'active':''}" onclick="setReportTab('all')">Todos os relatórios</button><button class="${reportTab==='install'?'active':''}" onclick="setReportTab('install')">Aguardando Instalação <b>${installCount}</b></button></div><div class="card section-card report-filter"><div class="section-title"><div><h2>Relatórios BKO</h2><p>Visão geral da operação, por vendedor e detalhada por cliente/pedido.</p></div><div class="report-actions"><button class="btn" onclick="clearReportFilters()">Limpar filtros</button><button class="btn success" onclick="exportReportExcel('geral')">Exportar geral</button><button class="btn primary" onclick="exportReportExcel('detalhado')">Exportar detalhado</button></div></div><div class="report-filters"><div class="field"><label>De</label><input id="rDe" type="date" onchange="updateReports()"></div><div class="field"><label>Até</label><input id="rAte" type="date" onchange="updateReports()"></div><div class="field"><label>Consultor</label><select id="rConsultor" onchange="updateReports()"><option value="">Todos</option>${cons.map(x=>`<option>${esc(x)}</option>`).join('')}</select></div><div class="field"><label>Equipe</label><select id="rEquipe" onchange="updateReports()"><option value="">Todas</option>${equipes.map(x=>`<option>${esc(x)}</option>`).join('')}</select></div><div class="field"><label>Status</label><select id="rStatus" onchange="updateReports()"><option value="">Todos</option>${statusOptions().map(x=>`<option>${esc(x)}</option>`).join('')}</select></div><div class="field"><label>Instalação / Entrega</label><select id="rEntrega" onchange="updateReports()"><option value="">Todos</option><option value="AGUARDANDO INSTALAÇÃO">Aguardando Instalação</option>${deliveryOptions().filter(x=>x&&norm(x)!=='aguardando instalacao'&&norm(x)!=='ag. instalacao').map(x=>`<option>${esc(x)}</option>`).join('')}</select></div><div class="field"><label>Produto</label><select id="rProduto" onchange="updateReports()"><option value="">Todos</option>${prods.map(x=>`<option>${esc(x)}</option>`).join('')}</select></div></div></div><div id="reportContent"></div>`);updateReports()}
 function updateReports(){
   const list=reportFiltered();

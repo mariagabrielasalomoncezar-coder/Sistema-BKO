@@ -1,0 +1,10 @@
+BKO V1.17 — PROTECAO DE GRAVACAO CONCORRENTE (16/10/2026)
+
+- Preserva as correcoes do V1.16 em Cadastros.
+- Gravacao de configuracao do BKO agora compara updated_at e tenta novamente se o Dashboard mudou ao mesmo tempo.
+- Sincronizacao, edicao e retirada de pedidos do Dashboard tambem refazem o calculo sobre o estado mais recente, sem sobrepor ajustes de Top 3, metas e cadastros.
+- Verificacao do banco apos salvar os cadastros.
+- Nenhum pedido ou numero foi alterado na criacao deste ZIP.
+
+Publique no MESMO repositorio/projeto BKO na Vercel. NAO rode scripts SQL.
+- Verificacao adicional do retorno do Supabase para inclusao, edicao e exclusao de pedidos, clientes e regras.

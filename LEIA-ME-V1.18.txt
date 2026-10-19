@@ -1,0 +1,11 @@
+BKO V1.18 — SALVAR/REMOVER REAL, SINCRONIZACAO SEM APARELHOS
+
+- Alteracoes em Cadastros sao aplicadas ao estado mais recente do Supabase, usando updated_at
+  para evitar sobrescrever configuracoes do Dashboard.
+- Mensagem de sucesso somente com retorno do banco e confirmacao dos campos alterados.
+- Pedidos enviados ao Dashboard nao somam aparelhos ao realizado dos consultores/meta geral;
+  aparelhos continuam exibidos na TV Torres.
+- Sincronizacoes de pedidos sao recalculadas a cada tentativa em cima do estado atual.
+- Confere quantidade de linhas efetivamente atualizadas/excluidas em operacoes importantes.
+- Nenhum dado de clientes/pedidos foi apagado ou alterado na criacao do ZIP.
+- Instale juntamente com o Dashboard V30. Nenhum SQL novo necessario.

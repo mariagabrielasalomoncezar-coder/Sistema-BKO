@@ -1,0 +1,16 @@
+BKO v1.19 - CONSULTOR NO DASHBOARD / NOMES DIFERENTES
+
+- Evita a mensagem de consultor nao encontrado quando o BKO tem nome completo
+  e o Dashboard usa nome abreviado: Bianca Vargas / Bianca, Edgard Vargas / Edgar,
+  Daphiny Neves / Daphiny. Outros casos precisam de correspondencia unica
+  de nome/equipe para nao atribuir producao para pessoa errada.
+- Na sincronizacao, registra sempre o nome e a equipe canonicos do Dashboard,
+  enquanto o cadastro do pedido no BKO preserva o nome escolhido no formulario.
+- Antes de salvar um pedido marcado para o Dashboard, confere se consultor
+  e produtos existem. Se nao existirem, nao cria pedido parcialmente sincronizado.
+- Em Cadastros sinaliza quais nomes correspondem a abreviacoes no Dashboard
+  e quais nao possuem correspondencia valida.
+- Mantem todas as correcoes de v1.18 (valores de aparelhos separados, salvamento).
+- NENHUM pedido ou numero foi alterado durante a preparacao desta atualizacao.
+- Substitua os arquivos do repositorio GitHub do BKO e espere o deploy Vercel.
+- Nenhuma migracao SQL ou mudanca no Dashboard e necessaria.

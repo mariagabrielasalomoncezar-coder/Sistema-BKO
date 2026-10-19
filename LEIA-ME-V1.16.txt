@@ -1,0 +1,32 @@
+BKO V1.16 - correção do painel Cadastros (16/10/2026)
+
+PROBLEMA IDENTIFICADO:
+- O formulário repunha automaticamente Clara e Alexa durante cada renderização,
+  inclusive logo após clicar em Remover.
+- Outros campos padrão (12GB e F1 GANHA) também eram reinseridos após remoção.
+- A confirmação de sucesso aparecia sem verificar se o servidor realmente persistiu a mudança.
+
+AJUSTES:
+1. Agora as listas padrão são usadas apenas para inicializar campos ainda inexistentes.
+   Remover um nome/opção mantém a lista salva, inclusive se ficar vazia.
+2. Salvar Cadastros lê primeiro o estado atual do Dashboard, altera somente bkoConfig
+   no estado mais recente e grava de volta, evitando sobrescrever mudanças antigas
+   do ranking/produção com a cópia em memória do BKO.
+3. Após gravar, a tela consulta novamente o Supabase e compara toda a configuração
+   antes de informar sucesso. Se não persistiu, informa falha e restaura a tela
+   com os dados lidos do banco.
+4. Proteção contra cliques concorrentes enquanto um cadastro é salvo.
+
+IMPLANTAÇÃO:
+- Esta versão é um substituto completo do ZIP BKO v1.15.
+- Envie os arquivos para o MESMO projeto da Vercel usado pelo BKO, sem limpar
+  Supabase, tabelas, pedidos ou dados de Dashboard.
+- Não há migração SQL para esta correção.
+- Após publicar, atualize a página com Ctrl+Shift+R e teste em Cadastros:
+  remova um nome de teste, atualize a página e confirme que ele não reaparece;
+  adicione-o novamente se necessário.
+
+IMPORTANTE:
+- Este pacote não exclui nenhum nome nem altera pedidos por conta própria.
+  As remoções só ocorrem quando alguém clica nos botões após publicar a versão.
+- Evite mudanças simultâneas de cadastros em vários computadores durante o teste.
