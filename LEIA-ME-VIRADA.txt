@@ -1,0 +1,5 @@
+1. Execute BKO-VIRADA-MES.sql no Supabase SQL Editor.
+2. Autorize os e-mails reais da Diretoria conforme comentário final do SQL.
+3. Atualize os arquivos do projeto e publique. Saia e entre novamente.
+4. Competência inicial: dezembro/2026. O botão mostra prévia, exportação e confirmação.
+Por segurança, como a tramitação não contém ano, somente o mês encerrado é excluído. Outros meses são preservados, inclusive eventuais registros antigos; revise-os manualmente. A virada não altera viva_state (Dashboard Comercial externo). O BKO recarrega seus dados. Não foi testado em produção.

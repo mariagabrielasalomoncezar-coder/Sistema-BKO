@@ -45,3 +45,6 @@
 .catalog-row{grid-template-columns:1fr auto}
 .catalog-row .btn{justify-self:end}
 @media(max-width:620px){.order-pair{padding:10px}.commercial-item-actions{width:100%}.commercial-item-actions .btn{flex:1}.catalog-row{grid-template-columns:1fr auto}}
+
+.order-pair > .stage-item {margin-top:10px;border:1px solid #ddd3f5;background:#fff;}
+.commercial-item input[data-field="delta"]:disabled {opacity:.65;cursor:not-allowed;background:#f1f1f4;}
